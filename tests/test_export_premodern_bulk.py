@@ -8,6 +8,7 @@ from export_premodern_bulk import (
     _cheapest_print_per_card,
     _most_expensive_cards,
     _pivot_history,
+    _premodern_products,
     _price_history,
     _recent_catalog_dates,
     export_premodern_bulk_to_gdrive,
@@ -186,3 +187,53 @@ def test_export_premodern_bulk_to_gdrive_reports_when_no_premodern_cards_match(c
     result = export_premodern_bulk_to_gdrive(con=con)
 
     assert result == "Nothing to export: no matching Premodern cards found."
+
+
+# ---- _premodern_products ----
+
+
+def test_premodern_products_includes_reprints_from_sets_outside_the_format(con, monkeypatch):
+    monkeypatch.setattr(bulk, "FORMATS", {"premodern": {10}})
+
+    _seed_product(con, 1, "Oath of Druids", 10, 100)  # the Premodern-legal original
+    _seed_product(con, 2, "Oath of Druids", 5854, 100)  # a later reprint of the same card - still playable
+    _seed_product(con, 3, "Modern Only Card", 5854, 300)  # never printed in a Premodern set
+
+    result = _premodern_products(con)
+
+    assert sorted(result["cm_id"].tolist()) == [1, 2]
+
+
+def test_premodern_products_skips_printings_that_are_not_tournament_legal(con, monkeypatch):
+    monkeypatch.setattr(bulk, "FORMATS", {"premodern": {10}})
+    monkeypatch.setattr(bulk, "PREMODERN_BULK_EXCLUDED_EXPANSION_IDS", {1299})
+
+    _seed_product(con, 1, "Gaea's Cradle", 10, 100)
+    _seed_product(con, 2, "Gaea's Cradle", 1299, 100)  # gold-bordered World Championship Deck copy
+
+    result = _premodern_products(con)
+
+    assert result["cm_id"].tolist() == [1]
+
+
+def test_export_premodern_bulk_to_gdrive_prices_a_card_by_its_cheapest_reprint(con, monkeypatch):
+    monkeypatch.setattr(bulk, "FORMATS", {"premodern": {10}})
+    monkeypatch.setattr(bulk, "SETS", {10: {"name": "Exodus"}, 5854: {"name": "Mystery Booster 2"}})
+
+    _seed_product(con, 1, "Oath of Druids", 10, 100)
+    _seed_product(con, 2, "Oath of Druids", 5854, 100)
+    _seed_price(con, 1, date(2026, 1, 1), 53.7)
+    _seed_price(con, 2, date(2026, 1, 1), 6.65)
+
+    captured = {}
+
+    def fake_upload(final_df, cur_date, price_field, recent_dates_count, start):
+        captured["final_df"] = final_df
+        return "Success: mocked upload."
+
+    monkeypatch.setattr(bulk, "_upload_to_sheets", fake_upload)
+
+    export_premodern_bulk_to_gdrive(con=con)
+
+    row = captured["final_df"].iloc[0]
+    assert (row["set_name"], row["card_name"], row["2026-01-01"]) == ("Mystery Booster 2", "Oath of Druids", 6.65)

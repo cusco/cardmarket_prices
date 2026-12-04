@@ -122,7 +122,18 @@ PREMODERN_BULK_STATUS_WORKSHEET = "status"
 PREMODERN_BULK_TOP_N = 800  # rows: the N priciest "cheapest available printing" Premodern cards
 PREMODERN_BULK_MAX_HISTORY_DAYS = 60  # pricing columns kept in the pivot
 PREMODERN_BULK_HISTORY_BUFFER = 20  # extra catalog dates fetched beyond MAX_HISTORY_DAYS, as slack for gaps
-PREMODERN_BULK_EXCLUDED_EXPANSION_IDS = {110, 111}  # Oversized 6x9 Promos / Oversized Box Toppers - not real prints
+# Printings that are not tournament-legal, so they never count as "the cheapest way to own" a card: oversized
+# cards, gold-bordered Pro Tour 1996 / World Championship decks, square-cornered Collectors'/International Edition,
+# 30th Anniversary Edition, misprints.
+PREMODERN_BULK_EXCLUDED_EXPANSION_IDS = {
+    *(110, 111, 1639),  # Oversized 6x9 Promos / Box Toppers / 9x12 Promos
+    *(61, 77),  # Collectors' Edition / International Edition
+    *range(121, 129),  # Pro Tour 1996 decks
+    *(1199, 1200),  # WCD 1997 (first two)
+    *range(1292, 1322),  # WCD 1997-2004
+    5199,  # 30th Anniversary Edition
+    *(1367, 1638),  # Misprints / Fallen Empires: Wyvern Misprints
+}
 
 # ---- Trend-signal comparison export (evaluating which detection method to keep) ----
 SIGNAL_COMPARISON_WORKSHEET = "price_pulse_signal_comparison"
