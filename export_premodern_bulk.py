@@ -1,6 +1,7 @@
 """Rebuild the retired old/ Django project's Premodern "floor price" bulk export.
 
-For every Premodern-legal card, find its cheapest available printing today, keep the 800 priciest of those (the
+For every Premodern-legal card, find its cheapest available printing today (any tournament-legal printing,
+reprints in later sets included), keep the 800 priciest of those (the
 most valuable cards, ranked by the cheapest way to own one), then pull each one's last 60 days of price history and
 push it to the shared spreadsheet's ORIGINAL "premodern_bulk"/"status" tabs - the ones the pre-DuckDB-rewrite
 project (old/src/prices/export.py) used to write, which export_gdrive.py's own price_pulse_* tabs deliberately
@@ -34,11 +35,23 @@ from db import get_connection
 
 
 def _premodern_products(con) -> pd.DataFrame:
-    """All products legal in Premodern, minus the two oversized-promo expansions that aren't real prints."""
+    """Every tournament-legal printing of every Premodern-legal card - including reprints in later sets.
 
-    premodern_ids = FORMATS["premodern"] - PREMODERN_BULK_EXCLUDED_EXPANSION_IDS
-    placeholders = ",".join(str(i) for i in premodern_ids)  # developer-controlled config, not external input
-    query = f"SELECT cm_id, name, expansion_id, metacard_id FROM products WHERE expansion_id IN ({placeholders})"
+    A card is Premodern-legal if it was printed in a Premodern set, but any real printing of it can be played, so
+    the cheapest way to own it is often a much later reprint (Oath of Druids: ~54 EUR from Exodus, ~7 EUR from
+    Mystery Booster 2). Printings that can not be played in a tournament (gold-bordered World Championship decks,
+    oversized cards, ...) are left out - see PREMODERN_BULK_EXCLUDED_EXPANSION_IDS.
+    """
+
+    # both id lists are developer-controlled config, not external input
+    legal_ids = ",".join(str(i) for i in FORMATS["premodern"] - PREMODERN_BULK_EXCLUDED_EXPANSION_IDS)
+    excluded_ids = ",".join(str(i) for i in PREMODERN_BULK_EXCLUDED_EXPANSION_IDS)
+    query = f"""
+        SELECT cm_id, name, expansion_id, metacard_id
+        FROM products
+        WHERE metacard_id IN (SELECT metacard_id FROM products WHERE expansion_id IN ({legal_ids}))
+          AND expansion_id NOT IN ({excluded_ids})
+    """
     return con.execute(query).df()
 
 
@@ -162,8 +175,8 @@ def _upload_to_sheets(final_df, cur_date, price_field, recent_dates_count, start
 def export_premodern_bulk_to_gdrive(con=None) -> str:
     """Rebuild the Premodern floor-price bulk export and push it to the original premodern_bulk/status tabs.
 
-    Steps: find today's cheapest printing for every Premodern card -> keep the 800 priciest of those -> pull each
-    one's last 60 days of price history -> pivot into a sheet-shaped table -> upload.
+    Steps: find today's cheapest printing (reprints included) for every Premodern card -> keep the 800 priciest of
+    those -> pull each one's last 60 days of price history -> pivot into a sheet-shaped table -> upload.
     """
 
     start = time.perf_counter()
