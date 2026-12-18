@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
-# Daily cron entrypoint - ingests the latest Cardmarket price snapshot, and pushes to Google Sheets if (and only
-# if) that ingest actually found something new (see daily.py). Self-contained: cron runs scripts with none of your
+# Ingests the latest Cardmarket price snapshot, and pushes to Google Sheets if (and only if) the sheet is behind the
+# database (see daily.py). Self-contained: cron runs scripts with none of your
 # shell profile sourced, so this calls the virtualenv's python binary directly rather than relying on
 # `source .../bin/activate` (which needs an interactive shell). Both paths below are explicit rather than
 # self-located from the script's own path - deliberately, since that kind of introspection turned out to be
@@ -20,18 +20,29 @@
 # night). A single one-line-per-day summary never needs rotation anyway, so this sidesteps the problem entirely
 # rather than fighting root-owned config shared with unrelated services.
 #
-# Timing: real data (12 consecutive days of file mtimes on this server, see git history) shows Cardmarket's daily
-# snapshot consistently lands 01:43-01:49 server time. Scheduled with a >20-minute buffer past that.
+# Timing: local/catalogs/fetch_catalog.sh starts this as soon as it has saved a new snapshot. Cardmarket usually
+# generates the file around 01:45 server time, but its CDN can keep serving the previous one for up to about an hour,
+# and some days it is generated hours later - so a fixed time missed it on 7 of 19 days. The cron entry is only the
+# safety net, for when that run failed (daily.py retries an export that did not reach the sheet).
 #   crontab -e:
-#     10 2 * * * /home/cusco/git/cardmarket_prices/scripts/cron_ingest.sh
+#     0 6 * * * /home/cusco/git/cardmarket_prices/scripts/cron_ingest.sh
 
 set -e
 
 REPO_DIR="/home/cusco/git/cardmarket_prices"
 VENV_PYTHON="/home/cusco/.virtualenvs/cardmarket_prices/bin/python"
 LOG_FILE="$REPO_DIR/local/cron_ingest.log"
+LOCK_FILE="$REPO_DIR/local/cron_ingest.lock"
 
 cd "$REPO_DIR"
+
+# One run at a time: DuckDB allows a single writer. Wait for a run in progress instead of giving up, so a snapshot
+# that arrives meanwhile is still loaded. The lock is released when this script exits.
+exec 9> "$LOCK_FILE"
+if ! flock -w 900 9; then
+    echo "$(date -Iseconds) | FAILED: another run has held the lock for 15 minutes" >> "$LOG_FILE"
+    exit 1
+fi
 
 timestamp="$(date -Iseconds)"
 if output="$("$VENV_PYTHON" daily.py 2>&1)"; then

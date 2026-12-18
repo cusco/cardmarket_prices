@@ -48,6 +48,9 @@ REMOTE_CATALOGS_URL = "https://sirius.tretas.eu/~cusco/catalogs/"
 
 DB_PATH = PROJECT_DIR / "price_pulse.duckdb"
 
+# Price date of the last export that fully reached Google Sheets - see daily.py.
+LAST_EXPORT_PATH = PROJECT_DIR / "local" / "last_export"
+
 PRICE_GUIDE_URL = "https://downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_1.json"
 PRODUCT_CATALOG_URL = "https://downloads.s3.cardmarket.com/productCatalog/productList/products_singles_1.json"
 

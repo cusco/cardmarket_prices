@@ -17,7 +17,8 @@ framework, no external database server.
   peaked, or neither.
 - **`parse_sets.py`** / **`merge_sets.py`** - build the set metadata (name/code/type) used everywhere else.
 - **`update_formats.py`** - refreshes which sets are currently legal in Standard and Pioneer.
-- **`daily.py`** - the daily entry point: ingest, then push results to Google Sheets if anything new came in.
+- **`daily.py`** - the daily entry point: ingest, then push results to Google Sheets if the sheet is behind the database.
+  `local/catalogs/fetch_catalog.sh` starts it (through `scripts/cron_ingest.sh`) whenever it saves a new snapshot.
 
 Results are pushed to a shared Google Sheet, one tab per export.
 

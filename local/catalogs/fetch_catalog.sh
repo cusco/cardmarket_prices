@@ -34,3 +34,6 @@ if ! pigz -f "$new_file"; then
 fi
 
 #echo "Successfully downloaded and processed price_guide_1.json"
+
+# A new snapshot is in: load it and update the Google Sheet right away (logs to local/cron_ingest.log)
+"${script_path}/../../scripts/cron_ingest.sh"
